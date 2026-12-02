@@ -1,0 +1,674 @@
+#!/system/bin/sh
+# realmectl - Unified System Manager for realme_core (Soter Removal, CN Props & Bit-Perfect Audio via NoMount VFS)
+
+case "$0" in
+    */*) _CTL_DIR=$(cd "${0%/*}" 2>/dev/null && pwd) ;;
+    *) _CTL_DIR="" ;;
+esac
+if [ -n "$_CTL_DIR" ] && [ -f "${_CTL_DIR%/bin}/module.prop" ]; then
+    MODDIR="${_CTL_DIR%/bin}"
+else
+    MODDIR="/data/adb/modules/realme_core"
+fi
+
+DATA_DIR="/data/adb/realme_core"
+CONF_FILE="$DATA_DIR/system.conf"
+ORIG_FILE="$DATA_DIR/orig_props.conf"
+VINTF_DIR="$DATA_DIR/vintf"
+AUDIO_DIR="$DATA_DIR/audio"
+AUDIO_FX_DST="$AUDIO_DIR/audio_effects.xml"
+AUDIO_FEAT_DST="$AUDIO_DIR/features.xml"
+AUDIO_STATE_FILE="/dev/realme_core_audio_state"
+LEGACY_AUDIO_STATE_FILE="/dev/dev_agy_audio_state"
+
+VENDOR_MANIFEST="/vendor/etc/vintf/manifest.xml"
+SYSTEM_MATRIX="/system/etc/vintf/compatibility_matrix.device.xml"
+OUT_VENDOR_MANIFEST="$VINTF_DIR/vendor_manifest.xml"
+OUT_SYSTEM_MATRIX="$VINTF_DIR/system_matrix.xml"
+
+AUDIO_FX_TARGET="/odm/etc/audio_effects.xml"
+AUDIO_FEAT_TARGET="/my_product/etc/permissions/oplus.product.features_dolby_stereo.xml"
+EFFECT_CENTER_DIR="/product/app/AudioEffectCenter"
+EFFECT_CENTER_PKG="com.oplus.audio.effectcenter"
+
+NM="/data/adb/modules/nomount/bin/nm"
+
+RP=""
+if [ -x /data/adb/ap/bin/resetprop ]; then
+    RP="/data/adb/ap/bin/resetprop"
+elif command -v resetprop >/dev/null 2>&1; then
+    RP=$(command -v resetprop)
+fi
+
+HAL_PATHS="
+/vendor/bin/hw/vendor.qti.hardware.soter@1.0-service
+/vendor/bin/vendor.qti.hardware.soter@1.0-provision
+/vendor/etc/init/vendor.qti.hardware.soter@1.0-service.rc
+/vendor/lib/hw/vendor.qti.hardware.soter@1.0-impl.so
+/vendor/lib64/hw/vendor.qti.hardware.soter@1.0-impl.so
+"
+
+# Keep HIDL client stub libs visible so /odm/bin/hw/vendor.oplus.hardware.cryptoeng@1.0-service
+# links cleanly instead of crash-looping every 5s. Always delete legacy whiteouts on apply/clear.
+SOTER_CLIENT_STUB_PATHS="
+/vendor/lib/vendor.qti.hardware.soter@1.0.so
+/vendor/lib64/vendor.qti.hardware.soter@1.0.so
+"
+
+FW_FILES="soter64.b00 soter64.b01 soter64.b02 soter64.b03 soter64.b04 soter64.b05 soter64.b06 soter64.b07 soter64.mdt"
+
+load_defaults() {
+    HIDE_SOTER_APP=1
+    HIDE_SOTER_HAL=1
+    HIDE_SOTER_VINTF=1
+    HIDE_SOTER_FW=1
+    STOP_SOTER_DAEMON=1
+    CN_LOCALE_ENABLE=1
+    CN_LOCALE_VAL="en-US"
+    CN_REGIONMARK_ENABLE=1
+    CN_REGIONMARK_VAL="GL"
+    CN_PERSIST_REGION_ENABLE=1
+    CN_PERSIST_REGION_VAL="OC"
+    CN_PIPELINE_REGION_ENABLE=1
+    CN_PIPELINE_REGION_VAL="OC"
+    CN_MY_REGION_TYPE_ENABLE=1
+    CN_MY_REGION_TYPE_VAL="GL_all"
+    BIT_PERFECT_AUDIO=0
+}
+
+load_conf() {
+    load_defaults
+    [ -f "$CONF_FILE" ] && . "$CONF_FILE"
+    ORIG_LOCALE=""
+    ORIG_REGIONMARK=""
+    ORIG_PERSIST_REGION=""
+    ORIG_PIPELINE_REGION=""
+    ORIG_MY_REGION_TYPE=""
+    [ -f "$ORIG_FILE" ] && . "$ORIG_FILE"
+}
+
+write_conf() {
+    mkdir -p "$DATA_DIR"
+    tmp="${CONF_FILE}.tmp.$$"
+    cat << EOF > "$tmp"
+HIDE_SOTER_APP=$HIDE_SOTER_APP
+HIDE_SOTER_HAL=$HIDE_SOTER_HAL
+HIDE_SOTER_VINTF=$HIDE_SOTER_VINTF
+HIDE_SOTER_FW=$HIDE_SOTER_FW
+STOP_SOTER_DAEMON=$STOP_SOTER_DAEMON
+CN_LOCALE_ENABLE=$CN_LOCALE_ENABLE
+CN_LOCALE_VAL=$CN_LOCALE_VAL
+CN_REGIONMARK_ENABLE=$CN_REGIONMARK_ENABLE
+CN_REGIONMARK_VAL=$CN_REGIONMARK_VAL
+CN_PERSIST_REGION_ENABLE=$CN_PERSIST_REGION_ENABLE
+CN_PERSIST_REGION_VAL=$CN_PERSIST_REGION_VAL
+CN_PIPELINE_REGION_ENABLE=$CN_PIPELINE_REGION_ENABLE
+CN_PIPELINE_REGION_VAL=$CN_PIPELINE_REGION_VAL
+CN_MY_REGION_TYPE_ENABLE=$CN_MY_REGION_TYPE_ENABLE
+CN_MY_REGION_TYPE_VAL=$CN_MY_REGION_TYPE_VAL
+BIT_PERFECT_AUDIO=$BIT_PERFECT_AUDIO
+EOF
+    chmod 0600 "$tmp"
+    mv -f "$tmp" "$CONF_FILE"
+}
+
+cmd_init_config() {
+    mkdir -p "$DATA_DIR" "$VINTF_DIR" "$AUDIO_DIR"
+    chmod 0755 "$DATA_DIR" "$VINTF_DIR" "$AUDIO_DIR" 2>/dev/null || true
+    if [ ! -f "$CONF_FILE" ]; then
+        load_defaults
+        write_conf
+    fi
+}
+
+cmd_snapshot_orig_props() {
+    mkdir -p "$DATA_DIR"
+    if [ -f "$ORIG_FILE" ]; then
+        return 0
+    fi
+    _g() {
+        if [ -n "$RP" ]; then
+            "$RP" "$1" 2>/dev/null
+        else
+            getprop "$1" 2>/dev/null
+        fi
+    }
+    tmp="${ORIG_FILE}.tmp.$$"
+    cat << EOF > "$tmp"
+ORIG_LOCALE=$(_g ro.product.locale)
+ORIG_REGIONMARK=$(_g ro.vendor.oplus.regionmark)
+ORIG_PERSIST_REGION=$(_g persist.sys.oplus.region)
+ORIG_PIPELINE_REGION=$(_g ro.oplus.pipeline.region)
+ORIG_MY_REGION_TYPE=$(_g ro.oplus.image.my_region.type)
+EOF
+    chmod 0600 "$tmp"
+    mv -f "$tmp" "$ORIG_FILE"
+}
+
+_strip_soter_xml() {
+    src="$1"
+    dst="$2"
+    se_ctx="$3"
+    [ -f "$src" ] || return 1
+    tmp="${dst}.tmp.$$"
+    awk '
+        BEGIN { in_hal = 0; buf = ""; has_soter = 0; }
+        /^[[:space:]]*<hal([[:space:]>]|$)/ {
+            in_hal = 1;
+            buf = $0 "\n";
+            has_soter = ($0 ~ /vendor\.qti\.hardware\.soter/) ? 1 : 0;
+            if ($0 ~ /<\/hal>/ || $0 ~ /\/>[[:space:]]*$/) {
+                if (!has_soter) printf "%s", buf;
+                in_hal = 0; buf = ""; has_soter = 0;
+            }
+            next;
+        }
+        in_hal == 1 {
+            buf = buf $0 "\n";
+            if ($0 ~ /vendor\.qti\.hardware\.soter/) has_soter = 1;
+            if ($0 ~ /<\/hal>/) {
+                if (!has_soter) printf "%s", buf;
+                in_hal = 0; buf = ""; has_soter = 0;
+            }
+            next;
+        }
+        { print $0; }
+    ' "$src" > "$tmp" || { rm -f "$tmp"; return 1; }
+
+    [ -s "$tmp" ] || { rm -f "$tmp"; return 1; }
+    if grep -q "vendor\.qti\.hardware\.soter" "$tmp"; then
+        rm -f "$tmp"
+        return 1
+    fi
+    orig_lines=$(wc -l < "$src" 2>/dev/null)
+    new_lines=$(wc -l < "$tmp" 2>/dev/null)
+    diff_lines=$((orig_lines - new_lines))
+    if [ "$diff_lines" -lt 4 ] || [ "$diff_lines" -gt 25 ]; then
+        rm -f "$tmp"
+        return 1
+    fi
+    chown 0:0 "$tmp" 2>/dev/null || true
+    chmod 0644 "$tmp"
+    chcon "$se_ctx" "$tmp" 2>/dev/null || true
+    mv -f "$tmp" "$dst"
+    chown 0:0 "$dst" 2>/dev/null || true
+    chmod 0644 "$dst"
+    chcon "$se_ctx" "$dst" 2>/dev/null || true
+    return 0
+}
+
+cmd_init_vintf() {
+    mkdir -p "$VINTF_DIR"
+    chmod 0755 "$VINTF_DIR" 2>/dev/null || true
+    if [ -x "$NM" ] && "$NM" version >/dev/null 2>&1; then
+        "$NM" rule del "$VENDOR_MANIFEST" >/dev/null 2>&1 || true
+        "$NM" rule del "$SYSTEM_MATRIX" >/dev/null 2>&1 || true
+    fi
+    _strip_soter_xml "$VENDOR_MANIFEST" "$OUT_VENDOR_MANIFEST" "u:object_r:vendor_configs_file:s0" || return 1
+    _strip_soter_xml "$SYSTEM_MATRIX" "$OUT_SYSTEM_MATRIX" "u:object_r:system_file:s0" || return 1
+    return 0
+}
+
+cmd_init_audio() {
+    src_fx="$MODDIR/profile/audio_effects.xml"
+    src_feat="$MODDIR/profile/features.xml"
+    [ -s "$src_fx" ] || return 1
+    [ -s "$src_feat" ] || return 1
+
+    mkdir -p "$AUDIO_DIR"
+    chmod 0755 "$DATA_DIR" "$AUDIO_DIR" 2>/dev/null || true
+
+    if [ -x "$NM" ] && "$NM" version >/dev/null 2>&1; then
+        "$NM" rule del "$AUDIO_FX_TARGET" >/dev/null 2>&1 || true
+        "$NM" rule del "$AUDIO_FEAT_TARGET" >/dev/null 2>&1 || true
+    fi
+
+    cp -f "$src_fx" "$AUDIO_FX_DST" || return 1
+    cp -f "$src_feat" "$AUDIO_FEAT_DST" || return 1
+    chown 0:0 "$AUDIO_FX_DST" "$AUDIO_FEAT_DST" 2>/dev/null || true
+    chmod 0644 "$AUDIO_FX_DST" "$AUDIO_FEAT_DST"
+    chcon "u:object_r:vendor_configs_file:s0" "$AUDIO_FX_DST" 2>/dev/null || true
+    chcon "u:object_r:system_file:s0" "$AUDIO_FEAT_DST" 2>/dev/null || true
+    return 0
+}
+
+_nm_ready() {
+    [ -x "$NM" ] && "$NM" version >/dev/null 2>&1
+}
+
+_nm_has_line() {
+    printf '%s\n' "$NM_LIST_CACHE" | grep -Fqx "$1"
+}
+
+_nm_del() {
+    if _nm_has_line "$1 (whiteout)" || printf '%s\n' "$NM_LIST_CACHE" | grep -Fq "$1 -> "; then
+        "$NM" rule del "$1" >/dev/null 2>&1 || true
+    fi
+}
+
+_nm_whiteout() {
+    if _nm_has_line "$1 (whiteout)"; then
+        return 0
+    fi
+    _nm_del "$1"
+    "$NM" rule add --whiteout "$1" >/dev/null 2>&1 || true
+}
+
+_nm_redir() {
+    if _nm_has_line "$1 -> $2"; then
+        return 0
+    fi
+    _nm_del "$1"
+    "$NM" rule add "$1" "$2" >/dev/null 2>&1 || true
+}
+
+_set_prop_inplace() {
+    key="$1"
+    val="$2"
+    [ -n "$RP" ] || return 0
+    [ "${#val}" -le 91 ] || return 1
+    cur=$("$RP" "$key" 2>/dev/null)
+    [ -n "$cur" ] || return 0
+    if [ "$cur" != "$val" ]; then
+        "$RP" -n "$key" "$val" >/dev/null 2>&1
+    fi
+    return 0
+}
+
+_set_prop_always() {
+    key="$1"
+    val="$2"
+    [ -n "$RP" ] || return 0
+    [ "${#val}" -le 91 ] || return 1
+    cur=$("$RP" "$key" 2>/dev/null)
+    if [ "$cur" != "$val" ]; then
+        "$RP" -n "$key" "$val" >/dev/null 2>&1
+    fi
+    return 0
+}
+
+_write_audio_state() {
+    st="$1"
+    echo "$st" > "$AUDIO_STATE_FILE" 2>/dev/null || true
+    echo "$st" > "$LEGACY_AUDIO_STATE_FILE" 2>/dev/null || true
+}
+
+_sync_audio_global_setting() {
+    st="$1"
+    settings put global realme_core_audio_state "$st" >/dev/null 2>&1 || true
+    settings put global dev_agy_audio_state "$st" >/dev/null 2>&1 || true
+}
+
+_apply_audio_boot_props() {
+    [ -n "$RP" ] || return 0
+    _set_prop_inplace "ro.oplus.audio.effect.type" ""
+    _set_prop_always "ro.oplus.audio.dolby.offload" "0"
+    _set_prop_always "vendor.audio.dolby.ds2.enabled" "false"
+    _set_prop_always "vendor.audio.dolby.ds2.hardbypass" "true"
+    _set_prop_always "audio.offload.pcm.16bit.enable" "true"
+    _set_prop_always "audio.offload.pcm.24bit.enable" "true"
+    _set_prop_always "audio.offload.pcm.32bit.enable" "true"
+    _set_prop_always "vendor.audio.offload.track.enable" "true"
+    _set_prop_always "vendor.audio.offload.multiaac.enable" "true"
+    _set_prop_always "persist.vendor.audio.fluence.speaker" "false"
+    _set_prop_always "persist.vendor.audio.fluence.voicecall" "true"
+    _set_prop_always "persist.vendor.audio.fluence.voicerec" "false"
+}
+
+cmd_apply() {
+    mode="${1:-live}"
+    load_conf
+
+    if _nm_ready; then
+        NM_LIST_CACHE=$("$NM" rule list 2>/dev/null)
+
+        if [ "$HIDE_SOTER_APP" = "1" ]; then
+            _nm_whiteout "/system_ext/app/SoterService"
+        else
+            _nm_del "/system_ext/app/SoterService"
+        fi
+
+        for p in $HAL_PATHS; do
+            if [ "$HIDE_SOTER_HAL" = "1" ]; then
+                _nm_whiteout "$p"
+            else
+                _nm_del "$p"
+            fi
+        done
+
+        for p in $SOTER_CLIENT_STUB_PATHS; do
+            _nm_del "$p"
+        done
+
+        if [ "$HIDE_SOTER_VINTF" = "1" ] && [ -s "$OUT_VENDOR_MANIFEST" ] && [ -s "$OUT_SYSTEM_MATRIX" ]; then
+            _nm_redir "$VENDOR_MANIFEST" "$OUT_VENDOR_MANIFEST"
+            _nm_redir "$SYSTEM_MATRIX" "$OUT_SYSTEM_MATRIX"
+        else
+            _nm_del "$VENDOR_MANIFEST"
+            _nm_del "$SYSTEM_MATRIX"
+        fi
+
+        if [ -d /vendor/firmware_mnt/image ]; then
+            for f in $FW_FILES; do
+                if [ "$HIDE_SOTER_FW" = "1" ]; then
+                    _nm_whiteout "/vendor/firmware_mnt/image/$f"
+                else
+                    _nm_del "/vendor/firmware_mnt/image/$f"
+                fi
+            done
+        fi
+
+        if [ "$BIT_PERFECT_AUDIO" = "1" ] && [ -s "$AUDIO_FX_DST" ] && [ -s "$AUDIO_FEAT_DST" ]; then
+            _nm_redir "$AUDIO_FX_TARGET" "$AUDIO_FX_DST"
+            _nm_redir "$AUDIO_FEAT_TARGET" "$AUDIO_FEAT_DST"
+            _nm_whiteout "$EFFECT_CENTER_DIR"
+        else
+            _nm_del "$AUDIO_FX_TARGET"
+            _nm_del "$AUDIO_FEAT_TARGET"
+            _nm_del "$EFFECT_CENTER_DIR"
+        fi
+    fi
+
+    if [ "$mode" = "boot" ]; then
+        if [ "$BIT_PERFECT_AUDIO" = "1" ] && _nm_ready && [ -s "$AUDIO_FX_DST" ] && [ -s "$AUDIO_FEAT_DST" ]; then
+            _apply_audio_boot_props
+            _write_audio_state "ON"
+        else
+            _write_audio_state "OFF"
+        fi
+    elif [ "$mode" = "live" ]; then
+        cur_state=$(cat "$AUDIO_STATE_FILE" 2>/dev/null || cat "$LEGACY_AUDIO_STATE_FILE" 2>/dev/null || echo "OFF")
+        if [ "$BIT_PERFECT_AUDIO" = "1" ]; then
+            _apply_audio_boot_props
+            if [ "$cur_state" = "OFF" ] || [ "$cur_state" = "PENDING_REBOOT" ]; then
+                _write_audio_state "PENDING_REBOOT"
+                _sync_audio_global_setting "PENDING_REBOOT"
+            fi
+        else
+            if [ "$cur_state" = "ON" ] || [ "$cur_state" = "PENDING_REBOOT" ]; then
+                _write_audio_state "PENDING_REBOOT"
+                _sync_audio_global_setting "PENDING_REBOOT"
+            else
+                pm enable "$EFFECT_CENTER_PKG" >/dev/null 2>&1 || true
+                _write_audio_state "OFF"
+                _sync_audio_global_setting "OFF"
+            fi
+        fi
+    fi
+
+    if [ "$STOP_SOTER_DAEMON" = "1" ]; then
+        setprop ctl.stop soter-1-0 2>/dev/null || true
+        stop soter-1-0 2>/dev/null || true
+    fi
+
+    if [ "$CN_LOCALE_ENABLE" = "1" ]; then
+        [ -n "$CN_LOCALE_VAL" ] && _set_prop_inplace "ro.product.locale" "$CN_LOCALE_VAL"
+    elif [ "$mode" = "live" ] && [ -n "$ORIG_LOCALE" ]; then
+        _set_prop_inplace "ro.product.locale" "$ORIG_LOCALE"
+    fi
+
+    if [ "$CN_REGIONMARK_ENABLE" = "1" ]; then
+        [ -n "$CN_REGIONMARK_VAL" ] && _set_prop_inplace "ro.vendor.oplus.regionmark" "$CN_REGIONMARK_VAL"
+    elif [ "$mode" = "live" ] && [ -n "$ORIG_REGIONMARK" ]; then
+        _set_prop_inplace "ro.vendor.oplus.regionmark" "$ORIG_REGIONMARK"
+    fi
+
+    if [ "$CN_PERSIST_REGION_ENABLE" = "1" ]; then
+        [ -n "$CN_PERSIST_REGION_VAL" ] && _set_prop_inplace "persist.sys.oplus.region" "$CN_PERSIST_REGION_VAL"
+    elif [ "$mode" = "live" ] && [ -n "$ORIG_PERSIST_REGION" ]; then
+        _set_prop_inplace "persist.sys.oplus.region" "$ORIG_PERSIST_REGION"
+    fi
+
+    if [ "$CN_PIPELINE_REGION_ENABLE" = "1" ]; then
+        [ -n "$CN_PIPELINE_REGION_VAL" ] && _set_prop_inplace "ro.oplus.pipeline.region" "$CN_PIPELINE_REGION_VAL"
+    elif [ "$mode" = "live" ] && [ -n "$ORIG_PIPELINE_REGION" ]; then
+        _set_prop_inplace "ro.oplus.pipeline.region" "$ORIG_PIPELINE_REGION"
+    fi
+
+    if [ "$CN_MY_REGION_TYPE_ENABLE" = "1" ]; then
+        [ -n "$CN_MY_REGION_TYPE_VAL" ] && _set_prop_inplace "ro.oplus.image.my_region.type" "$CN_MY_REGION_TYPE_VAL"
+    elif [ "$mode" = "live" ] && [ -n "$ORIG_MY_REGION_TYPE" ]; then
+        _set_prop_inplace "ro.oplus.image.my_region.type" "$ORIG_MY_REGION_TYPE"
+    fi
+}
+
+cmd_audio_verify() {
+    load_conf
+    state=$(cat "$AUDIO_STATE_FILE" 2>/dev/null || cat "$LEGACY_AUDIO_STATE_FILE" 2>/dev/null || echo "OFF")
+    case "$state" in
+        ON)
+            setprop ctl.stop dms-v36-hal-2-0 2>/dev/null || true
+            stop vendor.dolby_v3_6.hardware.dms360-service 2>/dev/null || true
+            pm disable-user --user 0 "$EFFECT_CENTER_PKG" >/dev/null 2>&1 || true
+            am force-stop "$EFFECT_CENTER_PKG" >/dev/null 2>&1 || true
+            settings put system dolby_effect_switch 0 >/dev/null 2>&1 || true
+            settings put system system_dolby 0 >/dev/null 2>&1 || true
+            i=0
+            while [ "$(getprop init.svc.dms-v36-hal-2-0)" != "stopped" ] && [ "$i" -lt 8 ]; do
+                sleep 1
+                i=$((i + 1))
+            done
+            if ! cmp -s "$AUDIO_FX_TARGET" "$AUDIO_FX_DST" 2>/dev/null; then
+                state="ERROR"
+            fi
+            if ! cmp -s "$AUDIO_FEAT_TARGET" "$AUDIO_FEAT_DST" 2>/dev/null; then
+                state="ERROR"
+            fi
+            effects=$(dumpsys media.audio_flinger 2>/dev/null)
+            case "$effects" in
+                *"DAP / Dolby"*|*"DAP_game / Dolby"*|*"libswvqe"*|*"path: vqe"*|*"ozo_processing"*|*"OZO Audio"*|*"libozoprocessing"*|*"offload_bundle"*|*"libbundlewrapper"*|*"libqcompostprocbundle"*|*"libvisualizer"*|*"libqcomvisualizer"*|*"libeffectproxy"*|*"libdownmix"*|*"Volume listener for Music"*|*"Volume listener for Ring"*|*"Volume listener for Alarm"*|*"Volume listener for Notification"*)
+                    state="ERROR"
+                    ;;
+            esac
+            if ps -ef 2>/dev/null | grep -E 'com\.oplus\.audio\.effectcenter|dms360' | grep -qv grep; then
+                state="ERROR"
+            fi
+            if [ -n "$(getprop ro.oplus.audio.effect.type 2>/dev/null)" ]; then
+                state="ERROR"
+            fi
+            ;;
+        OFF)
+            if [ "$BIT_PERFECT_AUDIO" = "1" ]; then
+                state="PENDING_REBOOT"
+            else
+                pm enable "$EFFECT_CENTER_PKG" >/dev/null 2>&1 || true
+            fi
+            ;;
+        PENDING_REBOOT|ERROR)
+            ;;
+        *)
+            state="OFF"
+            ;;
+    esac
+    _write_audio_state "$state"
+    _sync_audio_global_setting "$state"
+}
+
+cmd_clear_rules() {
+    if _nm_ready; then
+        NM_LIST_CACHE=$("$NM" rule list 2>/dev/null)
+        _nm_del "/system_ext/app/SoterService"
+        for p in $HAL_PATHS; do
+            _nm_del "$p"
+        done
+        for p in $SOTER_CLIENT_STUB_PATHS; do
+            _nm_del "$p"
+        done
+        _nm_del "$VENDOR_MANIFEST"
+        _nm_del "$SYSTEM_MATRIX"
+        for f in $FW_FILES; do
+            _nm_del "/vendor/firmware_mnt/image/$f"
+        done
+        _nm_del "$AUDIO_FX_TARGET"
+        _nm_del "$AUDIO_FEAT_TARGET"
+        _nm_del "$EFFECT_CENTER_DIR"
+    fi
+}
+
+_is_bool() {
+    [ "$1" = "0" ] || [ "$1" = "1" ]
+}
+
+_is_safe_val() {
+    [ -n "$1" ] || return 1
+    [ "${#1}" -le 91 ] || return 1
+    case "$1" in
+        *[!A-Za-z0-9._-]*) return 1 ;;
+        *) return 0 ;;
+    esac
+}
+
+cmd_set() {
+    key="$1"
+    val="$2"
+    load_conf
+    case "$key" in
+        HIDE_SOTER_APP|HIDE_SOTER_HAL|HIDE_SOTER_VINTF|HIDE_SOTER_FW|STOP_SOTER_DAEMON|\
+        CN_LOCALE_ENABLE|CN_REGIONMARK_ENABLE|CN_PERSIST_REGION_ENABLE|CN_PIPELINE_REGION_ENABLE|CN_MY_REGION_TYPE_ENABLE|\
+        BIT_PERFECT_AUDIO)
+            _is_bool "$val" || { echo "invalid bool value" >&2; return 1; }
+            ;;
+        CN_LOCALE_VAL|CN_REGIONMARK_VAL|CN_PERSIST_REGION_VAL|CN_PIPELINE_REGION_VAL|CN_MY_REGION_TYPE_VAL)
+            _is_safe_val "$val" || { echo "invalid prop value" >&2; return 1; }
+            ;;
+        *)
+            echo "unknown key: $key" >&2
+            return 1
+            ;;
+    esac
+    eval "$key=\$val"
+    write_conf
+    cmd_apply live
+}
+
+cmd_reset_defaults() {
+    load_defaults
+    write_conf
+    cmd_apply live
+}
+
+_json_esc() {
+    printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
+}
+
+cmd_status_json() {
+    load_conf
+
+    nm_ok=false
+    nm_ver=""
+    nm_soter_rules=0
+    nm_audio_rules=0
+    if _nm_ready; then
+        nm_ok=true
+        nm_ver=$("$NM" version 2>/dev/null | head -n 1)
+        nm_list=$("$NM" rule list 2>/dev/null)
+        nm_soter_rules=$(printf '%s\n' "$nm_list" | grep -cE "soter|manifest\.xml|compatibility_matrix\.device\.xml")
+        nm_audio_rules=$(printf '%s\n' "$nm_list" | grep -cE "audio_effects\.xml|oplus\.product\.features_dolby_stereo\.xml|AudioEffectCenter")
+    fi
+
+    soter_app_exists=false
+    [ -e /system_ext/app/SoterService ] && soter_app_exists=true
+
+    soter_hal_exists=false
+    [ -e /vendor/bin/hw/vendor.qti.hardware.soter@1.0-service ] && soter_hal_exists=true
+
+    soter_rc_exists=false
+    [ -e /vendor/etc/init/vendor.qti.hardware.soter@1.0-service.rc ] && soter_rc_exists=true
+
+    soter_fw_count=0
+    for f in $FW_FILES; do
+        [ -e "/vendor/firmware_mnt/image/$f" ] && soter_fw_count=$((soter_fw_count + 1))
+    done
+
+    vintf_soter_present=false
+    if grep -q "vendor\.qti\.hardware\.soter" "$VENDOR_MANIFEST" "$SYSTEM_MATRIX" 2>/dev/null; then
+        vintf_soter_present=true
+    fi
+
+    soter_daemon_running=false
+    if ps -ef 2>/dev/null | grep -E "vendor\.qti\.hardware\.soter" | grep -qv grep; then
+        soter_daemon_running=true
+    fi
+
+    pm_soter_present=false
+    if pm list packages -u 2>/dev/null | grep -q "com\.tencent\.soter\.soterserver"; then
+        pm_soter_present=true
+    fi
+
+    vintf_files_ready=false
+    [ -s "$OUT_VENDOR_MANIFEST" ] && [ -s "$OUT_SYSTEM_MATRIX" ] && vintf_files_ready=true
+
+    audio_files_ready=false
+    [ -s "$AUDIO_FX_DST" ] && [ -s "$AUDIO_FEAT_DST" ] && audio_files_ready=true
+
+    audio_state=$(cat "$AUDIO_STATE_FILE" 2>/dev/null || cat "$LEGACY_AUDIO_STATE_FILE" 2>/dev/null || echo "OFF")
+    audio_fx_ok=false
+    [ -s "$AUDIO_FX_DST" ] && cmp -s "$AUDIO_FX_TARGET" "$AUDIO_FX_DST" 2>/dev/null && audio_fx_ok=true
+
+    audio_feature_ok=false
+    [ -s "$AUDIO_FEAT_DST" ] && cmp -s "$AUDIO_FEAT_TARGET" "$AUDIO_FEAT_DST" 2>/dev/null && audio_feature_ok=true
+
+    audio_effectcenter_hidden=false
+    [ ! -e "$EFFECT_CENTER_DIR" ] && audio_effectcenter_hidden=true
+
+    audio_effectcenter_running=false
+    audio_dms_running=false
+    audio_ps=$(ps -ef 2>/dev/null | grep -E 'com\.oplus\.audio\.effectcenter|dms360' | grep -v grep)
+    case "$audio_ps" in
+        *com.oplus.audio.effectcenter*) audio_effectcenter_running=true ;;
+    esac
+    case "$audio_ps" in
+        *dms360*) audio_dms_running=true ;;
+    esac
+
+    audio_prop_clean=false
+    [ -z "$(getprop ro.oplus.audio.effect.type 2>/dev/null)" ] && audio_prop_clean=true
+
+    dev_agy_installed=false
+    pm path --user 0 dev.agy >/dev/null 2>&1 && dev_agy_installed=true
+
+    l_loc=$(getprop ro.product.locale 2>/dev/null)
+    l_reg=$(getprop ro.vendor.oplus.regionmark 2>/dev/null)
+    l_pre=$(getprop persist.sys.oplus.region 2>/dev/null)
+    l_pip=$(getprop ro.oplus.pipeline.region 2>/dev/null)
+    l_myr=$(getprop ro.oplus.image.my_region.type 2>/dev/null)
+
+    printf '{'
+    printf '"nomount_ok":%s,"nomount_ver":"%s","vintf_files_ready":%s,"audio_files_ready":%s,"dev_agy_installed":%s,"audio_state":"%s",' \
+        "$nm_ok" "$(_json_esc "$nm_ver")" "$vintf_files_ready" "$audio_files_ready" "$dev_agy_installed" "$(_json_esc "$audio_state")"
+    printf '"config":{"HIDE_SOTER_APP":%s,"HIDE_SOTER_HAL":%s,"HIDE_SOTER_VINTF":%s,"HIDE_SOTER_FW":%s,"STOP_SOTER_DAEMON":%s,' \
+        "$HIDE_SOTER_APP" "$HIDE_SOTER_HAL" "$HIDE_SOTER_VINTF" "$HIDE_SOTER_FW" "$STOP_SOTER_DAEMON"
+    printf '"CN_LOCALE_ENABLE":%s,"CN_LOCALE_VAL":"%s","CN_REGIONMARK_ENABLE":%s,"CN_REGIONMARK_VAL":"%s",' \
+        "$CN_LOCALE_ENABLE" "$(_json_esc "$CN_LOCALE_VAL")" "$CN_REGIONMARK_ENABLE" "$(_json_esc "$CN_REGIONMARK_VAL")"
+    printf '"CN_PERSIST_REGION_ENABLE":%s,"CN_PERSIST_REGION_VAL":"%s","CN_PIPELINE_REGION_ENABLE":%s,"CN_PIPELINE_REGION_VAL":"%s",' \
+        "$CN_PERSIST_REGION_ENABLE" "$(_json_esc "$CN_PERSIST_REGION_VAL")" "$CN_PIPELINE_REGION_ENABLE" "$(_json_esc "$CN_PIPELINE_REGION_VAL")"
+    printf '"CN_MY_REGION_TYPE_ENABLE":%s,"CN_MY_REGION_TYPE_VAL":"%s","BIT_PERFECT_AUDIO":%s},' \
+        "$CN_MY_REGION_TYPE_ENABLE" "$(_json_esc "$CN_MY_REGION_TYPE_VAL")" "$BIT_PERFECT_AUDIO"
+    printf '"orig_props":{"ro.product.locale":"%s","ro.vendor.oplus.regionmark":"%s","persist.sys.oplus.region":"%s","ro.oplus.pipeline.region":"%s","ro.oplus.image.my_region.type":"%s"},' \
+        "$(_json_esc "$ORIG_LOCALE")" "$(_json_esc "$ORIG_REGIONMARK")" "$(_json_esc "$ORIG_PERSIST_REGION")" "$(_json_esc "$ORIG_PIPELINE_REGION")" "$(_json_esc "$ORIG_MY_REGION_TYPE")"
+    printf '"live_props":{"ro.product.locale":"%s","ro.vendor.oplus.regionmark":"%s","persist.sys.oplus.region":"%s","ro.oplus.pipeline.region":"%s","ro.oplus.image.my_region.type":"%s"},' \
+        "$(_json_esc "$l_loc")" "$(_json_esc "$l_reg")" "$(_json_esc "$l_pre")" "$(_json_esc "$l_pip")" "$(_json_esc "$l_myr")"
+    printf '"checks":{"soter_app_exists":%s,"soter_hal_exists":%s,"soter_rc_exists":%s,"soter_fw_count":%s,"vintf_soter_present":%s,"soter_daemon_running":%s,"pm_soter_present":%s,"nm_soter_rule_count":%s,"nm_audio_rule_count":%s,"audio_fx_ok":%s,"audio_feature_ok":%s,"audio_effectcenter_hidden":%s,"audio_effectcenter_running":%s,"audio_dms_running":%s,"audio_prop_clean":%s}' \
+        "$soter_app_exists" "$soter_hal_exists" "$soter_rc_exists" "$soter_fw_count" "$vintf_soter_present" "$soter_daemon_running" "$pm_soter_present" "$nm_soter_rules" "$nm_audio_rules" \
+        "$audio_fx_ok" "$audio_feature_ok" "$audio_effectcenter_hidden" "$audio_effectcenter_running" "$audio_dms_running" "$audio_prop_clean"
+    printf '}\n'
+}
+
+case "$1" in
+    init-config) cmd_init_config ;;
+    snapshot-orig-props) cmd_snapshot_orig_props ;;
+    init-vintf) cmd_init_vintf ;;
+    init-audio) cmd_init_audio ;;
+    apply) cmd_apply "$2" ;;
+    audio-verify) cmd_audio_verify ;;
+    clear-rules) cmd_clear_rules ;;
+    set) cmd_set "$2" "$3" ;;
+    reset-defaults) cmd_reset_defaults ;;
+    status)
+        cmd_status_json
+        ;;
+    *)
+        echo "Usage: realmectl {init-config|snapshot-orig-props|init-vintf|init-audio|apply [boot|live]|audio-verify|clear-rules|set KEY VAL|reset-defaults|status [--json]}" >&2
+        exit 1
+        ;;
+esac

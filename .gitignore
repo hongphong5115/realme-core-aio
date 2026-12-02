@@ -1,0 +1,8 @@
+*.zip
+*.apk
+*.kpm
+*.log
+*.bak
+__pycache__/
+out/
+.DS_Store

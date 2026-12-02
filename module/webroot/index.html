@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=overlays-content">
+    <meta name="color-scheme" content="light dark">
+    <title>realme</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="index.js" type="module"></script>
+</head>
+<body class="loading">
+<div class="root_layout">
+    <div class="top-app-bar" id="top-app-bar" aria-hidden="true">
+        <div class="top-app-bar-title" id="top-app-bar-title" data-i18n="app_title">realme</div>
+    </div>
+
+    <div class="page-container" id="page-container">
+        <div class="pull-to-refresh-indicator" id="ptr-indicator">
+            <md-icon>refresh</md-icon>
+        </div>
+
+        <!-- TAB 1: HOME (OVERVIEW) -->
+        <div id="view-home" class="view-content active">
+            <div class="header-row">
+                <h1 class="header-title" data-i18n="app_title">realme</h1>
+                <md-icon-button id="btn-refresh" aria-label="Refresh"><md-icon>refresh</md-icon></md-icon-button>
+            </div>
+
+            <div class="home-status-card" id="home-status-card">
+                <md-icon id="status-icon" class="status-icon">check_circle</md-icon>
+                <div class="status-text-col">
+                    <div class="status-title-row">
+                        <h2 id="status-title" data-i18n="status_checking">Đang kiểm tra...</h2>
+                        <span id="status-badge" class="mode-badge"></span>
+                    </div>
+                    <div id="status-desc" class="status-label" data-i18n="status_checking_desc">...</div>
+                </div>
+            </div>
+
+            <div class="segment-section-label" data-i18n="section_aio_summary">Trạng thái AIO</div>
+            <div class="home-segment-group">
+                <div class="home-segment-row">
+                    <div class="segment-icon"><md-icon>memory</md-icon></div>
+                    <div class="info-data">
+                        <span class="info-label" data-i18n="sum_susfs_lbl">SuSFS KPM</span>
+                        <span class="info-value" id="sum-susfs">-</span>
+                    </div>
+                </div>
+                <div class="home-segment-row">
+                    <div class="segment-icon"><md-icon>music_note</md-icon></div>
+                    <div class="info-data">
+                        <span class="info-label" data-i18n="sum_audio_lbl">Âm thanh Bit-Perfect</span>
+                        <span class="info-value" id="sum-audio">-</span>
+                    </div>
+                </div>
+                <div class="home-segment-row">
+                    <div class="segment-icon"><md-icon>shield</md-icon></div>
+                    <div class="info-data">
+                        <span class="info-label" data-i18n="sum_soter_lbl">Gỡ Soter (NoMount VFS)</span>
+                        <span class="info-value" id="sum-soter">-</span>
+                    </div>
+                </div>
+                <div class="home-segment-row">
+                    <div class="segment-icon"><md-icon>public</md-icon></div>
+                    <div class="info-data">
+                        <span class="info-label" data-i18n="sum_cn_lbl">Prop ROM CN</span>
+                        <span class="info-value" id="sum-cn">-</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="segment-section-label" data-i18n="section_quick_actions">Tác vụ nhanh</div>
+            <div class="btn-row">
+                <button class="custom-tonal-btn full" id="btn-open-devagy" data-i18n="btn_open_devagy">Mở app realme (Xposed)</button>
+                <button class="custom-tonal-btn secondary full" id="btn-reapply-all" data-i18n="btn_reapply_all">Áp dụng lại toàn bộ cấu hình</button>
+                <button class="custom-tonal-btn secondary full" id="btn-home-reboot" data-i18n="btn_reboot" style="display:none;">Khởi động lại máy</button>
+            </div>
+        </div>
+
+        <!-- TAB 2: KERNEL (SUSFS KPM) -->
+        <div id="view-kernel" class="view-content">
+            <h1 class="header-title" data-i18n="nav_kernel">Kernel</h1>
+
+            <div class="subtab-strip" id="kernel-subtabs">
+                <button type="button" class="subtab-btn active" data-sub="pillars" data-i18n="subtab_pillars">8 Trụ cột</button>
+                <button type="button" class="subtab-btn" data-sub="spoof" data-i18n="subtab_spoof">Giả mạo</button>
+                <button type="button" class="subtab-btn" data-sub="rules" data-i18n="subtab_rules">Quy tắc</button>
+                <button type="button" class="subtab-btn" data-sub="priority" data-i18n="subtab_priority">Ưu tiên UID</button>
+            </div>
+
+            <!-- SUBPANEL: 8 PILLARS & UID SCOPE -->
+            <div class="subpanel active" id="ksub-pillars">
+                <div class="segment-section-label" data-i18n="section_uid_scope">Phạm vi UID mục tiêu</div>
+                <div class="home-segment-group" id="uidmode-group">
+                    <div class="home-segment-row clickable" data-mode="non_su">
+                        <div class="segment-icon"><md-icon>shield</md-icon></div>
+                        <div class="info-data">
+                            <span class="info-label" data-i18n="uid_non_su_title">Mọi App không có Root</span>
+                            <span class="info-value" data-i18n="uid_non_su_desc">uid &gt;= 10000 &amp; !su_allow</span>
+                        </div>
+                        <md-icon id="uid-check-non_su">check</md-icon>
+                    </div>
+                    <div class="home-segment-row clickable" data-mode="exclude">
+                        <div class="segment-icon"><md-icon>filter_list</md-icon></div>
+                        <div class="info-data">
+                            <span class="info-label" data-i18n="uid_exclude_title">Chỉ danh sách Exclude của APatch</span>
+                            <span class="info-value" data-i18n="uid_exclude_desc">get_ap_mod_exclude + 90xxx</span>
+                        </div>
+                        <md-icon id="uid-check-exclude">check</md-icon>
+                    </div>
+                </div>
+
+                <div class="segment-section-label" data-i18n="section_summary">Thông số Kernel &amp; Anchor</div>
+                <div class="home-segment-group">
+                    <div class="home-segment-row">
+                        <div class="segment-icon"><md-icon>memory</md-icon></div>
+                        <div class="info-data">
+                            <span class="info-label" data-i18n="lbl_kernel_ver">Kernel &amp; KP ABI</span>
+                            <span class="info-value" id="info-kernel">-</span>
+                        </div>
+                    </div>
+                    <div class="home-segment-row">
+                        <div class="segment-icon"><md-icon>account_tree</md-icon></div>
+                        <div class="info-data">
+                            <span class="info-label" data-i18n="lbl_anchors">Anchor nội bộ</span>
+                            <span class="info-value" id="info-anchors">-</span>
+                        </div>
+                    </div>
+                    <div class="home-segment-row">
+                        <div class="segment-icon"><md-icon>extension</md-icon></div>
+                        <div class="info-data">
+                            <span class="info-label" data-i18n="lbl_rules_count">Quy tắc đang hoạt động</span>
+                            <span class="info-value" id="info-rules">-</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="segment-section-label" data-i18n="section_pillars">Công tắc 8 module Kernel</div>
+                <div class="settings-segment-group" id="pillars-list"></div>
+            </div>
+
+            <!-- SUBPANEL: CMDLINE / UNAME / SYMBOLS / AVC -->
+            <div class="subpanel" id="ksub-spoof">
+                <div class="segment-section-label" data-i18n="section_cmdline">/proc/cmdline</div>
+                <div class="home-segment-group">
+                    <div class="segment-card">
+                        <div class="field-block">
+                            <span class="field-title" data-i18n="lbl_cmdline_val">Chuỗi cmdline giả mạo</span>
+                            <div class="md-text-field">
+                                <textarea id="inp-cmdline" rows="3" placeholder="/proc/cmdline"></textarea>
+                            </div>
+                            <p class="input-hint" data-i18n="hint_cmdline_val"></p>
+                        </div>
+                        <div class="btn-row">
+                            <button class="custom-tonal-btn" id="btn-cmdline-set" data-i18n="btn_save_apply">Lưu &amp; Áp dụng</button>
+                            <button class="custom-tonal-btn secondary" id="btn-cmdline-green" data-i18n="btn_cmdline_green">Preset Green</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="segment-section-label" data-i18n="section_uname">uname (Tắt mặc định)</div>
+                <div class="home-segment-group">
+                    <div class="segment-card">
+                        <div class="field-block">
+                            <span class="field-title" data-i18n="lbl_uname_rel">utsname.release</span>
+                            <div class="md-text-field">
+                                <input id="inp-uname-rel" type="text" placeholder="4.19.157-perf+">
+                            </div>
+                            <p class="input-hint" data-i18n="hint_uname_rel"></p>
+                        </div>
+                        <div class="field-block">
+                            <span class="field-title" data-i18n="lbl_uname_ver">utsname.version</span>
+                            <div class="md-text-field">
+                                <input id="inp-uname-ver" type="text" placeholder="#1 SMP PREEMPT ...">
+                            </div>
+                            <p class="input-hint" data-i18n="hint_uname_ver"></p>
+                        </div>
+                        <div class="btn-row">
+                            <button class="custom-tonal-btn" id="btn-uname-set" data-i18n="btn_save_apply">Lưu &amp; Áp dụng</button>
+                            <button class="custom-tonal-btn secondary" id="btn-uname-clear" data-i18n="btn_clear_disable">Xóa &amp; Tắt</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="segment-section-label" data-i18n="section_symbols">/proc/kallsyms</div>
+                <div class="home-segment-group">
+                    <div class="segment-card">
+                        <div class="field-block">
+                            <span class="field-title" data-i18n="lbl_sym_prefix">Tiền tố symbol</span>
+                            <div class="input-row">
+                                <div class="md-text-field">
+                                    <input id="inp-sym-prefix" type="text" placeholder="zygisk_">
+                                </div>
+                                <button class="custom-tonal-btn" id="btn-sym-add" data-i18n="btn_add">Thêm</button>
+                            </div>
+                            <p class="input-hint" data-i18n="hint_sym_prefix"></p>
+                        </div>
+                        <div class="btn-row">
+                            <button class="custom-tonal-btn secondary" id="btn-sym-reset" data-i18n="btn_reset_defaults">Về mặc định</button>
+                            <button class="custom-tonal-btn error" id="btn-sym-clear" data-i18n="btn_clear_all">Xóa hết</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="segment-section-label" data-i18n="section_avc">AVC SELinux</div>
+                <div class="home-segment-group">
+                    <div class="segment-card">
+                        <div class="field-block">
+                            <span class="field-title" data-i18n="lbl_avc_target">Ngữ cảnh đích</span>
+                            <div class="input-row">
+                                <div class="md-text-field">
+                                    <input id="inp-avc-target" type="text" placeholder="u:r:priv_app:s0:c512,c768">
+                                </div>
+                                <button class="custom-tonal-btn" id="btn-avc-target" data-i18n="btn_set">Lưu</button>
+                            </div>
+                            <p class="input-hint" data-i18n="hint_avc_target"></p>
+                        </div>
+                        <div class="field-block">
+                            <span class="field-title" data-i18n="lbl_avc_sens">Domain nhạy cảm</span>
+                            <div class="input-row">
+                                <div class="md-text-field">
+                                    <input id="inp-avc-sens" type="text" placeholder="u:r:su:s0">
+                                </div>
+                                <button class="custom-tonal-btn secondary" id="btn-avc-add" data-i18n="btn_add">Thêm</button>
+                            </div>
+                            <p class="input-hint" data-i18n="hint_avc_sens"></p>
+                        </div>
+                        <div class="btn-row">
+                            <button class="custom-tonal-btn secondary" id="btn-avc-reset" data-i18n="btn_reset_defaults">Về mặc định</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SUBPANEL: MOUNT / KSTAT / MAP RULES -->
+            <div class="subpanel" id="ksub-rules">
+                <div class="segment-section-label" data-i18n="section_mount_rules">SUS_MOUNT</div>
+                <div class="home-segment-group">
+                    <div class="segment-card">
+                        <div class="field-block">
+                            <span class="field-title" data-i18n="lbl_mount_type">Kiểu khớp &amp; Giá trị</span>
+                            <div class="input-row">
+                                <div class="md-select-box">
+                                    <select id="sel-mnt-type" class="md-select-native">
+                                        <option value="substr">substr</option>
+                                        <option value="dev">dev</option>
+                                        <option value="mnt_id">mnt_id</option>
+                                    </select>
+                                </div>
+                                <div class="md-text-field">
+                                    <input id="inp-mnt-val" type="text" placeholder="debugfs">
+                                </div>
+                            </div>
+                            <p class="input-hint" data-i18n="hint_mount_val"></p>
+                        </div>
+                        <div class="btn-row">
+                            <button class="custom-tonal-btn" id="btn-mnt-add" data-i18n="btn_add">Thêm &amp; Lưu</button>
+                            <button class="custom-tonal-btn error" id="btn-mnt-clear" data-i18n="btn_clear_all">Xóa hết</button>
+                        </div>
+                        <div id="mount-saved-list" class="saved-rules-list"></div>
+                    </div>
+                </div>
+
+                <div class="segment-section-label" data-i18n="section_kstat_rules">SUS_KSTAT</div>
+                <div class="home-segment-group">
+                    <div class="segment-card">
+                        <div class="field-block">
+                            <span class="field-title" data-i18n="lbl_kstat_target">Đường dẫn tệp mục tiêu</span>
+                            <div class="md-text-field">
+                                <input id="inp-kstat-path" type="text" placeholder="/data/local/tmp/mod.so">
+                            </div>
+                            <p class="input-hint" data-i18n="hint_kstat_target"></p>
+                        </div>
+                        <div class="field-block">
+                            <span class="field-title" data-i18n="lbl_kstat_from">Tệp mẫu --from</span>
+                            <div class="md-text-field">
+                                <input id="inp-kstat-from" type="text" placeholder="/system/etc/hosts">
+                            </div>
+                            <p class="input-hint" data-i18n="hint_kstat_from"></p>
+                        </div>
+                        <div class="btn-row">
+                            <button class="custom-tonal-btn" id="btn-kstat-add" data-i18n="btn_add">Thêm &amp; Lưu</button>
+                            <button class="custom-tonal-btn secondary" id="btn-kstat-upd" data-i18n="btn_update_ino">Cập nhật Inode</button>
+                            <button class="custom-tonal-btn error" id="btn-kstat-clear" data-i18n="btn_clear_all">Xóa hết</button>
+                        </div>
+                        <div id="kstat-saved-list" class="saved-rules-list"></div>
+                    </div>
+                </div>
+
+                <div class="segment-section-label" data-i18n="section_map_rules">SUS_MAP</div>
+                <div class="home-segment-group">
+                    <div class="segment-card">
+                        <div class="field-block">
+                            <span class="field-title" data-i18n="lbl_map_pat">Chế độ &amp; Đường dẫn / Chuỗi</span>
+                            <div class="input-row">
+                                <div class="md-select-box">
+                                    <select id="sel-map-mode" class="md-select-native">
+                                        <option value="auto">Auto</option>
+                                        <option value="inode">Inode</option>
+                                        <option value="substr">Substr</option>
+                                    </select>
+                                </div>
+                                <div class="md-text-field">
+                                    <input id="inp-map-pat" type="text" placeholder="/data/local/tmp/libx.so">
+                                </div>
+                            </div>
+                            <p class="input-hint" data-i18n="hint_map_pat"></p>
+                        </div>
+                        <div class="btn-row">
+                            <button class="custom-tonal-btn" id="btn-map-add" data-i18n="btn_add">Thêm &amp; Lưu</button>
+                            <button class="custom-tonal-btn error" id="btn-map-clear" data-i18n="btn_clear_all">Xóa hết</button>
+                        </div>
+                        <div id="map-saved-list" class="saved-rules-list"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SUBPANEL: PRIORITY UIDS -->
+            <div class="subpanel" id="ksub-priority">
+                <div class="search-box">
+                    <md-icon>search</md-icon>
+                    <input id="app-search-input" data-i18n="search_placeholder" placeholder="Tìm ứng dụng hoặc UID...">
+                    <md-icon-button id="btn-filter-toggle" aria-label="Filter"><md-icon>filter_list</md-icon></md-icon-button>
+                </div>
+                <p class="input-hint" data-i18n="prio_banner_hint"></p>
+
+                <div id="filter-menu" class="filter-menu">
+                    <div class="filter-option">
+                        <span data-i18n="filter_show_system">Hiện ứng dụng hệ thống</span>
+                        <label class="custom-switch" id="switch-system-apps">
+                            <input type="checkbox" class="switch-input" aria-label="Show System Apps">
+                            <span class="switch-track"><span class="switch-thumb"></span></span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="btn-row" id="prio-actions-row">
+                    <button class="custom-tonal-btn" id="btn-prio-save" data-i18n="btn_apply_save_prio">Lưu toàn bộ lựa chọn</button>
+                    <button class="custom-tonal-btn error" id="btn-prio-clear" data-i18n="btn_clear_prio">Xóa danh sách UID</button>
+                </div>
+
+                <div class="app-list" id="apps-list"></div>
+            </div>
+        </div>
+
+        <!-- TAB 3: SYSTEM (AUDIO + SOTER + CN PROPS) -->
+        <div id="view-system" class="view-content">
+            <h1 class="header-title" data-i18n="nav_system">Hệ thống</h1>
+
+            <div class="subtab-strip cols-3" id="system-subtabs">
+                <button type="button" class="subtab-btn active" data-sub="audio" data-i18n="subtab_audio">Âm thanh</button>
+                <button type="button" class="subtab-btn" data-sub="soter" data-i18n="subtab_soter">Gỡ Soter</button>
+                <button type="button" class="subtab-btn" data-sub="cn" data-i18n="subtab_cn">ROM CN</button>
+            </div>
+
+            <!-- SUBPANEL: BIT-PERFECT AUDIO -->
+            <div class="subpanel active" id="ssub-audio">
+                <div class="segment-section-label" data-i18n="section_audio">Bit-Perfect Audio &amp; Gỡ Dolby Atmos</div>
+                <div class="settings-segment-group">
+                    <div class="setting-item">
+                        <div class="setting-text">
+                            <div class="badge-row">
+                                <h3 data-i18n="sw_audio_title">Bit-Perfect Audio (NoMount VFS)</h3>
+                                <span id="audio-state-chip" class="md-chip off">OFF</span>
+                            </div>
+                            <p data-i18n="sw_audio_desc">Chuyển hướng audio_effects.xml &amp; tắt AudioEffectCenter / dms360 sạch qua NoMount VFS</p>
+                        </div>
+                        <label class="custom-switch" id="sw-bitperfect-audio">
+                            <input type="checkbox" class="switch-input" aria-label="Bit-Perfect Audio">
+                            <span class="switch-track"><span class="switch-thumb"></span></span>
+                        </label>
+                    </div>
+                </div>
+                <p class="input-hint" data-i18n="hint_audio_reboot"></p>
+
+                <div class="home-segment-group">
+                    <div class="home-segment-row">
+                        <div class="segment-icon"><md-icon>description</md-icon></div>
+                        <div class="info-data">
+                            <span class="info-label" data-i18n="diag_audio_xml">Chuyển hướng XML Audio &amp; Feature</span>
+                            <span class="info-value" id="diag-audio-xml">-</span>
+                        </div>
+                    </div>
+                    <div class="home-segment-row">
+                        <div class="segment-icon"><md-icon>music_note</md-icon></div>
+                        <div class="info-data">
+                            <span class="info-label" data-i18n="diag_audio_proc">AudioEffectCenter / dms360 / Effect Prop</span>
+                            <span class="info-value" id="diag-audio-proc">-</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="btn-row">
+                    <button class="custom-tonal-btn secondary full" id="btn-audio-reboot" data-i18n="btn_reboot" style="display:none;">Khởi động lại máy để áp dụng</button>
+                </div>
+            </div>
+
+            <!-- SUBPANEL: SOTER REMOVAL -->
+            <div class="subpanel" id="ssub-soter">
+                <div class="segment-section-label" data-i18n="section_soter_switches">Các lớp loại bỏ Soter (NoMount VFS)</div>
+                <div class="settings-segment-group" id="soter-switches-list"></div>
+                <p class="input-hint" data-i18n="hint_soter_reboot"></p>
+
+                <div class="segment-section-label" data-i18n="section_soter_diag">Kiểm tra Soter chi tiết</div>
+                <div class="home-segment-group">
+                    <div class="home-segment-row">
+                        <div class="segment-icon"><md-icon>shield</md-icon></div>
+                        <div class="info-data">
+                            <span class="info-label" data-i18n="diag_app">SoterService APK &amp; PackageManager</span>
+                            <span class="info-value" id="diag-app">-</span>
+                        </div>
+                    </div>
+                    <div class="home-segment-row">
+                        <div class="segment-icon"><md-icon>extension</md-icon></div>
+                        <div class="info-data">
+                            <span class="info-label" data-i18n="diag_hal">Soter HAL, Init RC &amp; Daemon</span>
+                            <span class="info-value" id="diag-hal">-</span>
+                        </div>
+                    </div>
+                    <div class="home-segment-row">
+                        <div class="segment-icon"><md-icon>account_tree</md-icon></div>
+                        <div class="info-data">
+                            <span class="info-label" data-i18n="diag_vintf">VINTF Manifest &amp; Matrix</span>
+                            <span class="info-value" id="diag-vintf">-</span>
+                        </div>
+                    </div>
+                    <div class="home-segment-row">
+                        <div class="segment-icon"><md-icon>link_off</md-icon></div>
+                        <div class="info-data">
+                            <span class="info-label" data-i18n="diag_fw">Firmware soter64.*</span>
+                            <span class="info-value" id="diag-fw">-</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="btn-row">
+                    <button class="custom-tonal-btn full" id="btn-regen-vintf" data-i18n="btn_regen_vintf">Tạo lại VINTF XML sạch</button>
+                </div>
+            </div>
+
+            <!-- SUBPANEL: CN ROM PROPS -->
+            <div class="subpanel" id="ssub-cn">
+                <div class="segment-section-label" data-i18n="section_cn_props">Chuẩn hóa prop ROM nội địa (in-place, không hole)</div>
+                <div class="home-segment-group" id="cn-props-list"></div>
+                <p class="input-hint" data-i18n="hint_cn_safety"></p>
+            </div>
+        </div>
+
+        <!-- TAB 4: OPTIONS (SETTINGS & BACKUP) -->
+        <div id="view-options" class="view-content">
+            <h1 class="header-title" data-i18n="nav_options">Cài đặt</h1>
+
+            <div class="segment-section-label" data-i18n="appearance">Giao diện</div>
+            <div class="settings-segment-group">
+                <div class="setting-item" id="lang-setting-card" style="position: relative; z-index: 1002;">
+                    <div class="setting-text">
+                        <h3 data-i18n="language">Ngôn ngữ</h3>
+                        <p data-i18n="language_desc">Chọn ngôn ngữ hiển thị</p>
+                    </div>
+                    <div class="custom-select-wrapper" id="lang-select-wrapper">
+                        <div class="custom-select-trigger" id="lang-select-trigger">
+                            <span id="lang-select-value">Tiếng Việt</span>
+                            <md-icon>arrow_drop_down</md-icon>
+                        </div>
+                        <div class="custom-select-menu" id="lang-select-menu"></div>
+                    </div>
+                </div>
+
+                <div class="setting-item" style="position: relative; z-index: 1001;">
+                    <div class="setting-text">
+                        <h3 data-i18n="theme_mode">Chế độ màu</h3>
+                        <p data-i18n="theme_mode_desc">Hệ thống, Sáng, Tối hoặc AMOLED</p>
+                    </div>
+                    <div class="custom-select-wrapper" id="theme-select-wrapper">
+                        <div class="custom-select-trigger" id="theme-select-trigger">
+                            <span id="theme-select-value">Hệ thống</span>
+                            <md-icon>arrow_drop_down</md-icon>
+                        </div>
+                        <div class="custom-select-menu" id="theme-select-menu"></div>
+                    </div>
+                </div>
+
+                <div class="setting-item">
+                    <div class="setting-text">
+                        <h3 data-i18n="material_you">Material You</h3>
+                        <p data-i18n="material_you_desc">Lấy màu động từ hình nền hệ thống</p>
+                    </div>
+                    <label class="custom-switch" id="setting-material">
+                        <input type="checkbox" class="switch-input" aria-label="Material You">
+                        <span class="switch-track"><span class="switch-thumb"></span></span>
+                    </label>
+                </div>
+
+                <div class="setting-item" id="custom-color-card" style="display: none; cursor: pointer;">
+                    <div class="setting-text">
+                        <h3 data-i18n="custom_color">Màu nhấn tùy chỉnh</h3>
+                        <p data-i18n="custom_color_desc">Chọn màu chủ đạo cho giao diện</p>
+                    </div>
+                    <div class="color-indicator" id="custom-color-indicator"></div>
+                </div>
+            </div>
+
+            <div class="segment-section-label" data-i18n="backup_section">Sao lưu &amp; Khôi phục AIO</div>
+            <div class="home-segment-group">
+                <div class="segment-card">
+                    <div class="btn-row">
+                        <button class="custom-tonal-btn" id="btn-export-backup" data-i18n="btn_export_backup">Xuất Backup JSON</button>
+                        <button class="custom-tonal-btn secondary" id="btn-import-backup" data-i18n="btn_import_backup">Nhập Backup JSON</button>
+                        <button class="custom-tonal-btn error" id="btn-reset-all" data-i18n="btn_reset_all">Đặt lại mặc định</button>
+                    </div>
+                    <div class="field-block" id="backup-io-box" style="display:none;">
+                        <span class="field-title" data-i18n="lbl_backup_json">JSON Sao lưu (susfs.conf + system.conf)</span>
+                        <div class="md-text-field">
+                            <textarea id="inp-backup-json" rows="6" spellcheck="false" placeholder="{}"></textarea>
+                        </div>
+                        <p class="input-hint" data-i18n="hint_backup_json"></p>
+                        <div class="btn-row">
+                            <button class="custom-tonal-btn" id="btn-apply-import" data-i18n="btn_apply_import">Áp dụng bản sao lưu này</button>
+                            <button class="custom-tonal-btn secondary" id="btn-close-backup" data-i18n="btn_cancel">Đóng</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="segment-section-label" data-i18n="advanced">Nâng cao &amp; Cấu hình SuSFS</div>
+            <div class="settings-segment-group">
+                <div class="setting-item">
+                    <div class="setting-text">
+                        <h3 data-i18n="safe_mode">Chế độ an toàn SuSFS</h3>
+                        <p data-i18n="safe_mode_desc">Bỏ qua áp dụng susfs.conf khi reboot</p>
+                    </div>
+                    <label class="custom-switch" id="setting-safemode">
+                        <input type="checkbox" class="switch-input" aria-label="Safe Mode">
+                        <span class="switch-track"><span class="switch-thumb"></span></span>
+                    </label>
+                </div>
+                <div class="segment-card">
+                    <div class="field-block">
+                        <span class="field-title" data-i18n="lbl_conf_editor">/data/adb/realme_core/susfs.conf</span>
+                        <div class="md-text-field">
+                            <textarea id="inp-conf" rows="8" spellcheck="false" placeholder="uidmode non_su"></textarea>
+                        </div>
+                        <p class="input-hint" data-i18n="hint_conf_editor"></p>
+                    </div>
+                    <div class="btn-row">
+                        <button class="custom-tonal-btn" id="btn-conf-save" data-i18n="btn_save_conf_raw">Ghi &amp; Áp dụng</button>
+                        <button class="custom-tonal-btn secondary" id="btn-conf-reload" data-i18n="btn_reload_conf">Tải lại</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="segment-section-label" data-i18n="about_section">Thông tin phiên bản</div>
+            <div class="home-segment-group">
+                <div class="home-segment-row">
+                    <div class="segment-icon"><md-icon>info</md-icon></div>
+                    <div class="info-data">
+                        <span class="info-label">realme v1.1 · SuSFS 1.1</span>
+                        <span class="info-value" data-i18n="about_desc">Antigravity, hongphong5115 — Deep system tweaks.</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="bottom-nav">
+        <div class="nav-item active" data-target="view-home">
+            <div class="nav-icon"><md-icon>home</md-icon></div>
+            <span data-i18n="nav_home">Tổng quan</span>
+        </div>
+        <div class="nav-item" data-target="view-kernel">
+            <div class="nav-icon"><md-icon>memory</md-icon></div>
+            <span data-i18n="nav_kernel">Kernel</span>
+        </div>
+        <div class="nav-item" data-target="view-system">
+            <div class="nav-icon"><md-icon>extension</md-icon></div>
+            <span data-i18n="nav_system">Hệ thống</span>
+        </div>
+        <div class="nav-item" data-target="view-options">
+            <div class="nav-icon"><md-icon>settings</md-icon></div>
+            <span data-i18n="nav_options">Cài đặt</span>
+        </div>
+    </div>
+</div>
+
+<div id="fab-container">
+    <button class="custom-fab" id="fab-manual-uid" aria-label="Add UID manually"><md-icon>add</md-icon></button>
+</div>
+
+<div id="uid-input-modal" class="md-dialog-overlay">
+    <div class="md-dialog">
+        <h3 class="md-dialog-title" data-i18n="manual_uid_title">Nhập UID thủ công</h3>
+        <div class="field-block">
+            <div class="md-text-field">
+                <input type="number" id="manual-uid-input" placeholder="10234">
+            </div>
+            <p class="input-hint" data-i18n="hint_manual_uid"></p>
+        </div>
+        <div class="md-dialog-actions">
+            <button class="btn-text" id="btn-cancel-uid" data-i18n="btn_cancel">Hủy</button>
+            <button class="btn-text" id="btn-confirm-uid" data-i18n="btn_add">Thêm &amp; Lưu</button>
+        </div>
+    </div>
+</div>
+
+<div class="md-dialog-overlay" id="dialog-color-presets">
+    <div class="md-dialog">
+        <h3 class="md-dialog-title" data-i18n="select_custom_color">Chọn màu tùy chỉnh</h3>
+        <div class="color-presets-grid" id="color-presets-grid"></div>
+        <div class="md-dialog-actions">
+            <button class="btn-text" id="btn-adv-color-open" data-i18n="advanced_color">Nâng cao</button>
+            <button class="btn-text" id="btn-color-presets-close" data-i18n="done">Xong</button>
+        </div>
+    </div>
+</div>
+
+<div class="md-dialog-overlay" id="dialog-adv-color">
+    <div class="md-dialog">
+        <h3 class="md-dialog-title" data-i18n="advanced_color">Màu nâng cao</h3>
+        <div id="adv-color-preview" style="height: 54px; border-radius: 14px; border: 2px solid var(--md-sys-color-outline);"></div>
+        <div class="md-text-field"><input type="text" id="adv-hex-input" maxlength="7" placeholder="#6750A4"></div>
+        <div class="slider-group">Hue <input type="range" id="adv-slider-h" min="0" max="360" class="md-slider hue-slider"></div>
+        <div class="md-dialog-actions">
+            <button class="btn-text" id="btn-adv-color-cancel" data-i18n="btn_cancel">Hủy</button>
+            <button class="btn-text" id="btn-adv-color-accept" data-i18n="done">Xong</button>
+        </div>
+    </div>
+</div>
+
+<div id="toast" class="toast"></div>
+</body>
+</html>
