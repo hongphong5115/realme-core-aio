@@ -847,10 +847,6 @@ function setupEvents() {
         const p = $('inp-path-val').value.trim();
         if (p) execSusfsSaved(`--save path add ${shQuote(p)}`);
     };
-    $('btn-path-preset-apatch').onclick = () => {
-        $('inp-path-val').value = '/sdcard/Android/data/me.bmax.apatch';
-        execSusfsSaved(`--save path add ${shQuote('/sdcard/Android/data/me.bmax.apatch')}`);
-    };
     $('btn-path-clear').onclick = () => execSusfsSaved('--save path clear');
 
     $('btn-mnt-add').onclick = () => {

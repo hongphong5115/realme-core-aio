@@ -80,7 +80,6 @@
   "section_path_rules": "SUS_PATH Rules",
   "lbl_path_val": "Target file or directory path",
   "hint_path_val": "Normalizes /sdcard/... to /storage/emulated/0/... and strips invisible ZWC chars.",
-  "btn_path_preset_apatch": "Preset me.bmax.apatch",
   "section_mount_rules": "SUS_MOUNT Rules",
   "lbl_mount_type": "Match Type & Pattern / ID",
   "hint_mount_val": "Use 'substr', 'dev', or 'mnt_id'. Stock /mnt/vendor/my_* overlays are always protected.",
