@@ -12,6 +12,7 @@ const PILLARS = [
     { key: 'mount',    titleKey: 'pillar_mount_title',    descKey: 'pillar_mount_desc' },
     { key: 'kstat',    titleKey: 'pillar_kstat_title',    descKey: 'pillar_kstat_desc' },
     { key: 'map',      titleKey: 'pillar_map_title',      descKey: 'pillar_map_desc' },
+    { key: 'path',     titleKey: 'pillar_path_title',     descKey: 'pillar_path_desc' },
     { key: 'priority', titleKey: 'pillar_priority_title', descKey: 'pillar_priority_desc' },
 ];
 
@@ -487,14 +488,14 @@ async function loadAll() {
     $('status-title').textContent = overallOk
         ? t('status_aio_ok')
         : (needReboot ? t('status_aio_reboot') : t('status_aio_warn'));
-    $('status-badge').textContent = 'v1.1';
+    $('status-badge').textContent = 'v1.2';
 
     const hookedCnt = kLoaded ? Object.values(st.features || {}).filter((f) => f.hooked).length : 0;
     const enabledCnt = kLoaded ? Object.values(st.features || {}).filter((f) => f.enabled).length : 0;
-    $('status-desc').textContent = `SuSFS ${enabledCnt}/8 · NoMount ${nmOk ? 'OK' : 'Off'} · Audio ${audioState} · Soter ${soterClean ? t('val_clean') : t('val_present')}`;
+    $('status-desc').textContent = `SuSFS ${enabledCnt}/${PILLARS.length} · NoMount ${nmOk ? 'OK' : 'Off'} · Audio ${audioState} · Soter ${soterClean ? t('val_clean') : t('val_present')}`;
 
     $('sum-susfs').textContent = kLoaded
-        ? `${enabledCnt}/8 enabled · ${hookedCnt}/8 hooked · prio=${st.priority_uid_count}`
+        ? `${enabledCnt}/${PILLARS.length} enabled · ${hookedCnt}/${PILLARS.length} hooked · prio=${st.priority_uid_count}`
         : t('status_unloaded');
     $('sum-audio').textContent = `${audioState} (${audioDesired ? t('val_on') : t('val_off')}) · ${c.nm_audio_rule_count || 0} NoMount rules`;
     $('sum-soter').textContent = nmOk
@@ -517,7 +518,7 @@ async function loadAll() {
     if (kLoaded) {
         $('info-kernel').textContent = `kver=0x${st.kver.toString(16)} · KP 0x${st.kpver.toString(16)} · mask=0x${st.feature_mask.toString(16)}`;
         $('info-anchors').textContent = `s_show=${st.s_show_addr} · fd_seq=${st.fd_seq_show_addr}`;
-        $('info-rules').textContent = `mount=${st.mount_rule_count} · kstat=${st.kstat_rule_count} · map=${st.map_rule_count} · priority=${st.priority_uid_count} · sym=${st.hide_sym_count} · avc=${st.avc_domain_count}`;
+        $('info-rules').textContent = `path=${st.path_rule_count || 0} · mount=${st.mount_rule_count} · kstat=${st.kstat_rule_count} · map=${st.map_rule_count} · priority=${st.priority_uid_count} · sym=${st.hide_sym_count} · avc=${st.avc_domain_count}`;
 
         document.querySelectorAll('#uidmode-group .home-segment-row').forEach((row) => {
             const val = row.dataset.mode === 'exclude' ? 1 : 0;
@@ -573,6 +574,8 @@ async function loadAll() {
 
     if (conf) {
         $('inp-conf').value = conf.raw || '';
+        renderSavedRuleList('path-saved-list', conf.paths || [], (item) => String(item),
+            async (item) => execSusfsSaved(`--save path del ${shQuote(item)}`));
         renderSavedRuleList('mount-saved-list', conf.mounts || [], (item) => `${item.type}: ${item.val}`,
             async (item) => execSusfsSaved(`--save mount del ${item.type} ${shQuote(item.val)}`));
         renderSavedRuleList('kstat-saved-list', conf.kstats || [], (item) => `${item.path}${item.args ? ' ' + item.args : ''}`,
@@ -839,6 +842,16 @@ function setupEvents() {
         if (v) execSusfsSaved(`--save avc add ${shQuote(v)}`);
     };
     $('btn-avc-reset').onclick = () => execSusfsSaved('--save avc reset');
+
+    $('btn-path-add').onclick = () => {
+        const p = $('inp-path-val').value.trim();
+        if (p) execSusfsSaved(`--save path add ${shQuote(p)}`);
+    };
+    $('btn-path-preset-apatch').onclick = () => {
+        $('inp-path-val').value = '/sdcard/Android/data/me.bmax.apatch';
+        execSusfsSaved(`--save path add ${shQuote('/sdcard/Android/data/me.bmax.apatch')}`);
+    };
+    $('btn-path-clear').onclick = () => execSusfsSaved('--save path clear');
 
     $('btn-mnt-add').onclick = () => {
         const tp = $('sel-mnt-type').value;

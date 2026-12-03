@@ -82,7 +82,7 @@
             <h1 class="header-title" data-i18n="nav_kernel">Kernel</h1>
 
             <div class="subtab-strip" id="kernel-subtabs">
-                <button type="button" class="subtab-btn active" data-sub="pillars" data-i18n="subtab_pillars">8 Trụ cột</button>
+                <button type="button" class="subtab-btn active" data-sub="pillars" data-i18n="subtab_pillars">9 Trụ cột</button>
                 <button type="button" class="subtab-btn" data-sub="spoof" data-i18n="subtab_spoof">Giả mạo</button>
                 <button type="button" class="subtab-btn" data-sub="rules" data-i18n="subtab_rules">Quy tắc</button>
                 <button type="button" class="subtab-btn" data-sub="priority" data-i18n="subtab_priority">Ưu tiên UID</button>
@@ -135,7 +135,7 @@
                     </div>
                 </div>
 
-                <div class="segment-section-label" data-i18n="section_pillars">Công tắc 8 module Kernel</div>
+                <div class="segment-section-label" data-i18n="section_pillars">Công tắc 9 module Kernel</div>
                 <div class="settings-segment-group" id="pillars-list"></div>
             </div>
 
@@ -232,8 +232,27 @@
                 </div>
             </div>
 
-            <!-- SUBPANEL: MOUNT / KSTAT / MAP RULES -->
+            <!-- SUBPANEL: PATH / MOUNT / KSTAT / MAP RULES -->
             <div class="subpanel" id="ksub-rules">
+                <div class="segment-section-label" data-i18n="section_path_rules">SUS_PATH</div>
+                <div class="home-segment-group">
+                    <div class="segment-card">
+                        <div class="field-block">
+                            <span class="field-title" data-i18n="lbl_path_val">Đường dẫn tệp / thư mục cần ẩn</span>
+                            <div class="md-text-field">
+                                <input id="inp-path-val" type="text" placeholder="/sdcard/Android/data/me.bmax.apatch">
+                            </div>
+                            <p class="input-hint" data-i18n="hint_path_val"></p>
+                        </div>
+                        <div class="btn-row">
+                            <button class="custom-tonal-btn" id="btn-path-add" data-i18n="btn_add">Thêm &amp; Lưu</button>
+                            <button class="custom-tonal-btn tonal" id="btn-path-preset-apatch" data-i18n="btn_path_preset_apatch">Preset me.bmax.apatch</button>
+                            <button class="custom-tonal-btn error" id="btn-path-clear" data-i18n="btn_clear_all">Xóa hết</button>
+                        </div>
+                        <div id="path-saved-list" class="saved-rules-list"></div>
+                    </div>
+                </div>
+
                 <div class="segment-section-label" data-i18n="section_mount_rules">SUS_MOUNT</div>
                 <div class="home-segment-group">
                     <div class="segment-card">
